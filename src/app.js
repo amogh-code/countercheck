@@ -5,13 +5,14 @@ import {
   records, brier, bins, slope, personalSlope, adjust, verdictOf, MIN_FORECASTS, MIN_WARMUP,
 } from './calibration.js';
 import { audit, questions, answered, verdict, nextStep, people, pct, CHECK_INFO, LEVELS, optName } from './checks.js';
-import { HOME, BASE_RATES, RESEARCH, EXAMPLES, QUIZ } from './data.js';
+import { Rooms } from './rooms.js';
+import { BASE_RATES, RESEARCH, EXAMPLES, QUIZ } from './data.js';
 
 /* ---------- state ---------- */
 const KEY = 'countercheck.v1';
 const uid = () => Math.random().toString(36).slice(2, 9);
 const DAY = 864e5;
-const empty = () => ({ decisions: [], forecasts: [], quiz: [], theme: null });
+const empty = () => ({ decisions: [], forecasts: [], quiz: [], theme: null, lab: {} });
 let state = load();
 let ui = { view: 'home', id: null, step: 1, open: {}, confirm: null, quiz: null, preview: false, review: null };
 let storageOk = true;
@@ -31,6 +32,7 @@ function clean(s) {
   }
   out.forecasts = arr(s.forecasts).filter(f => f && f.text).map(f => ({ id: String(f.id), text: String(f.text), p: clamp(num(f.p, 50), 0, 100), due: String(f.due ?? ''), decisionId: f.decisionId ?? null, result: typeof f.result === 'boolean' ? f.result : null }));
   out.quiz = arr(s.quiz).filter(q => q && Number.isFinite(q.c)).map(q => ({ q: num(q.q), c: clamp(q.c, 50, 100), right: !!q.right }));
+  for (const r of Rooms) if (typeof s.lab?.[r.id] === 'string') out.lab[r.id] = s.lab[r.id].slice(0, 12);
   out.theme = ['light', 'dark'].includes(s.theme) ? s.theme : null;
   return out;
 }
@@ -136,10 +138,10 @@ function sky(d, opt, { edit = false, fit = false, order = null, flip = null, sca
 /* ---------- pages ---------- */
 function topBar() {
   const due = dueItems().length;
-  const tab = (v, t, n) => `<button class="tab" data-act="go" data-arg="${v}" ${ui.view === v || (v === 'home' && ui.view === 'decision') ? 'aria-current="page"' : ''}>${t}${n ? `<span class="count">${n}<span class="sr"> due</span></span>` : ''}</button>`;
+  const tab = (v, t, n) => `<button class="tab" data-act="go" data-arg="${v}" ${ui.view === v || (v === 'decide' && ['decision', 'record', 'warmup'].includes(ui.view)) ? 'aria-current="page"' : ''}>${t}${n ? `<span class="count">${n}<span class="sr"> due</span></span>` : ''}</button>`;
   return `<button class="brand" data-act="go" data-arg="home">Countercheck</button>
-  <nav aria-label="Main">${tab('home', 'Decisions', 0)}${tab('record', 'Track record', due)}${tab('warmup', 'Warm-up')}${tab('how', 'How it works')}</nav>
-  <button class="tab theme" data-act="theme" aria-label="Switch between light and dark">${dark() ? 'Light' : 'Dark'}</button>`;
+  <nav aria-label="Main">${tab('home', 'Experiments', 0)}${tab('decide', 'Decide', due)}${tab('how', 'How it works', 0)}</nav>
+  <button class="tab theme" data-act="theme" ${ui.view === 'home' ? 'hidden' : ''} aria-label="Switch between light and dark">${dark() ? 'Light' : 'Dark'}</button>`;
 }
 const dark = () => (state.theme ? state.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
 
@@ -150,21 +152,34 @@ function demoLine() {
   return `<b>${esc(a.name)}</b> is ahead, ${val(demo, a.ev)} to ${val(demo, b.ev)}.${f ? ` That flips if “It works” ${f.at < f.now ? 'drops below' : 'rises above'} ${pct(f.at)}.` : ''}`;
 }
 
-function home() {
-  const ds = [...state.decisions].sort((a, b) => b.created - a.created);
-  const due = dueItems();
-  const hero = `<section class="hero">
-    <div class="pitch">
-      <h1 tabindex="-1">Your gut and your numbers don’t agree. Find out where.</h1>
-      <p class="lede">Lay out a choice and its odds. Countercheck asks for the same judgement in different ways, shows you where your answers contradict each other, and tells you which single number would change the result.</p>
-      <p><button class="btn" data-act="new">Start a decision</button></p>
-    </div>
-    <div class="try" id="demo">
-      <p class="hint">Try it. Drag an edge to change the odds, or the top of a block to change what it’s worth.</p>
-      ${demo.options.map(o => `<h2 class="optname">${esc(o.name)}</h2>${sky(demo, o, { edit: true })}`).join('')}
-      <p class="demoline" id="demoline" aria-live="polite">${demoLine()}</p>
-    </div>
-  </section>`;
+/* ---------- the experiments ---------- */
+const NOW = ['Your mind repeats itself more than you feel it does.', 'You can have the odds on your side and still go broke.', 'Tell a friend: the test that could prove you wrong is the only one worth running.'];
+const cells = () => Rooms.map((r, i) => `<li><a href="#${r.id}" data-act="room" data-arg="${r.id}" class="${state.lab[r.id] ? 'done' : ''}" aria-label="Experiment ${i + 1}: ${esc(r.say)}${state.lab[r.id] ? ` Your result: ${esc(state.lab[r.id])}` : ''}"><b>${state.lab[r.id] ? esc(state.lab[r.id]) : i + 1}</b></a></li>`).join('');
+const tally = () => Rooms.map((r, i) => `<li class="${r.tone} ${state.lab[r.id] ? 'done' : ''}"><a href="#${r.id}" data-act="room" data-arg="${r.id}"><span>${esc(r.name)}</span><b>${state.lab[r.id] ? esc(state.lab[r.id]) : '?'}</b></a></li>`).join('');
+function lab() {
+  return `<ol class="strip" aria-label="Your nine results">${cells()}</ol>
+  ${Rooms.map((r, i) => `<section class="room ${r.tone}" id="${r.id}"><div class="in"><h${i ? 2 : 1} ${i ? '' : 'tabindex="-1"'}>${esc(r.say)}</h${i ? 2 : 1}>
+    <p class="res" aria-live="polite">${esc(r.hint)}</p><div class="toy"></div>
+    <details class="why"><summary>Why?</summary>${r.why.map(t => `<p>${t}</p>`).join('')}</details></div></section>`).join('')}
+  <section class="room paper end"><div class="in"><ol class="tally" aria-label="Your mind, in nine numbers">${tally()}</ol>
+    <now-you-know>${NOW.map(t => `<p>${t}</p>`).join('')}</now-you-know></div></section>
+  <section class="room night last"><div class="in"><h2>Now try it on a real choice.</h2><button class="go" data-act="go" data-arg="decide" data-touch>Bring a decision</button></div></section>`;
+}
+function mountLab() {
+  for (const r of Rooms) {
+    const el = document.getElementById(r.id);
+    r.build(el, el.querySelector('.toy'), v => {
+      state.lab[r.id] = v; save();
+      document.querySelector('.strip').innerHTML = cells(); document.querySelector('.tally').innerHTML = tally();
+    });
+  }
+}
+
+/* ---------- decide ---------- */
+function decide() {
+  const ds = [...state.decisions].sort((a, b) => b.created - a.created), due = dueItems();
+  const hero = `<section class="hero"><div class="pitch"><h1 tabindex="-1">Drag the odds.</h1><p class="lede">Width is chance. Height is what it’s worth.</p><p class="demoline" id="demoline" aria-live="polite">${demoLine()}</p><p><button class="btn" data-act="new" data-touch>Start with my own choice</button></p></div>
+    <div class="try" id="demo">${demo.options.map(o => `<h2 class="optname">${esc(o.name)}</h2>${sky(demo, o, { edit: true })}`).join('')}</div></section>`;
   const row = d => {
     const s = d.status === 'draft' ? ['Draft', `Step ${d.step} of 4`] : d.status === 'decided' ? [`Chose ${optName(d.commit.snapshot, d.commit.optionId)}`, `Review ${date(d.commit.reviewOn)}`] : ['Reviewed', QUAD[verdictOf(d).key].name];
     const sure = ui.confirm === d.id;
@@ -173,11 +188,18 @@ function home() {
   };
   const list = ds.length ? `<section><h2>Your decisions</h2><ul class="rows">${ds.map(row).join('')}</ul></section>` : '';
   const dueBox = due.length ? `<section class="due"><h2>Ready to be settled</h2><ul>${due.map(x => `<li>${esc(x.text)} <button class="btn small" data-act="${x.act}" data-arg="${esc(x.id)}">${x.cta}</button></li>`).join('')}</ul></section>` : '';
-  const ex = `<section><h2>Open a worked example</h2><div class="examples">${EXAMPLES.map(e => `<button class="ex" data-act="example" data-arg="${e.key}"><b>${esc(e.title)}</b><span>${esc(e.blurb)}</span></button>`).join('')}</div></section>`;
+  const ex = `<section><h2>Or open one of these</h2><div class="examples">${EXAMPLES.map(e => `<button class="ex" data-act="example" data-arg="${e.key}" data-touch>${thumb(e.d)}<b>${esc(e.title)}</b></button>`).join('')}</div></section>`;
+  const more = `<p class="side"><button class="link" data-act="go" data-arg="record">How good are my odds?</button> <button class="link" data-act="go" data-arg="warmup">Ten quick questions</button></p>`;
   const start = `<section class="bar"><h1 tabindex="-1" class="h2ish">Decisions</h1><button class="btn" data-act="new">Start a decision</button></section>`;
-  return ds.length ? start + dueBox + list + ex + keep() : hero + ex + keep();
+  return ds.length ? start + dueBox + list + ex + more + keep() : hero + ex + more + keep();
 }
 const keep = () => `<section class="keep"><p>Your decisions live only in this browser. <button class="link" data-act="export">Save a backup file</button> or <label class="link">open one<input type="file" accept=".json,application/json" data-in="import" class="sr"></label>.</p></section>`;
+
+// A small, still picture of a choice: one skyline per option.
+function thumb(d) {
+  const c = { ...d, id: 'thumb' }, scale = scaleOf(c, true);
+  return `<span class="thumb" aria-hidden="true">${d.options.slice(0, 2).map(o => { let x = 0; const z = (100 * scale.hi) / (scale.hi - scale.lo); return `<i>${o.outcomes.map(q => { const y = (100 * (scale.hi - q.v)) / (scale.hi - scale.lo), k = `<u class="${q.v < 0 ? 'neg' : 'pos'}" style="left:${x}%;width:${q.p}%;top:${Math.min(y, z)}%;height:${Math.max(3, Math.abs(y - z))}%"></u>`; x += q.p; return k; }).join('')}</i>`; }).join('')}</span>`;
+}
 
 function dueItems() {
   const now = iso(Date.now()), out = [];
@@ -200,7 +222,7 @@ function ready(d, step) {
 }
 function decision() {
   const d = cur();
-  if (!d) return home();
+  if (!d) return decide();
   if (d.status !== 'draft') return record(d);
   const nav = `<ol class="steps">${STEPS.map((s, i) => `<li><button data-act="step" data-arg="${i + 1}" ${ui.step === i + 1 ? 'aria-current="step"' : ''} ${ready(d, i + 1) ? 'data-locked' : ''}><i>${i + 1}</i>${s}</button></li>`).join('')}</ol>`;
   const body = [null, stepChoice, stepOdds, stepCheck, stepAudit][ui.step](d);
@@ -242,8 +264,8 @@ function leanBox(d) {
 }
 
 function stepOdds(d) {
-  return `<h1 tabindex="-1">What could happen, and how likely is it?</h1>
-  <p class="lede">For each option, list the ways it could turn out. A block’s width is its chance and its height is its value. Type the numbers or drag the blocks.</p>
+  return `<h1 tabindex="-1">What could happen?</h1>
+  <p class="lede">Drag the blocks, or type.</p>
   ${d.options.map(o => `<section class="opt" id="opt-${esc(o.id)}">${optPanel(d, o)}</section>`).join('')}`;
 }
 function optPanel(d, o) {
@@ -266,8 +288,8 @@ function leftText(o) {
 
 function stepCheck(d) {
   const v = view(d), qs = questions(v), n = qs.filter(x => answered(d, x)).length;
-  return `<h1 tabindex="-1">Now answer it from the side</h1>
-  <p class="lede">These come at the same choice from other angles. You won’t be told what each one tests until the audit, because knowing would change your answer. Skip any you like.</p>
+  return `<h1 tabindex="-1">Now from the side</h1>
+  <p class="lede">Quick answers. Skip any. You’ll see what they were for at the end.</p>
   <p class="progress" id="progress"><span style="width:${(100 * n) / qs.length}%"></span></p><p class="quiet" id="progtext">${n} of ${qs.length} answered</p>
   <ol class="qs">${qs.map(x => `<li class="${x.child ? 'child' : ''}">${question(d, x)}</li>`).join('')}</ol>`;
 }
@@ -304,7 +326,7 @@ function stepAudit(d) {
   const contra = a.open.filter(r => r.level === 3).length;
   const scale = scaleOf({ ...e, options: e.options.map(normalise) }, true);
   return `<div class="verdict"><h1 tabindex="-1">${esc(HEAD[v.strength](sv.first.name))}</h1>
-    <p class="lede">On your numbers it averages ${b(d, v.first.ev)}, against ${b(d, v.second.ev)} for ${esc(sv.second.name)}. ${lean ? (lean.id === v.first.id ? 'That matches your first instinct.' : `Your first instinct was “${esc(lean.name)}”.`) : ''} ${a.open.length ? `${plural(a.open.length, 'thing')} to look at before you trust that${contra ? `, including ${plural(contra, 'contradiction')}` : ''}.` : 'Nothing in your answers undermines it.'}</p></div>
+    <p class="lede">${b(d, v.first.ev)} against ${b(d, v.second.ev)} on average.${lean && lean.id !== v.first.id ? ` Your gut said “${esc(lean.name)}”.` : ''} ${a.open.length ? `${plural(a.open.length, 'thing')} to check${contra ? `, ${plural(contra, 'contradiction')}` : ''}.` : 'Nothing undermines it.'}</p></div>
   <section class="compare">${v.ranked.map(s => {
     const o = normalise(e.options.find(x => x.id === s.id));
     const f = oddsFlip && oddsFlip.optionId === s.id ? oddsFlip : null;
@@ -321,14 +343,19 @@ function stepAudit(d) {
   ${commitForm(d, e, a, v)}`;
 }
 const b = (d, v) => `<b class="num">${val(d, v)}</b>`;
+function picture(r) {
+  if (r.pair) return `<div class="vs">${r.pair.map(([n, p], i) => `<p><span>${esc(n)}</span><b>${pct(p)}</b><i class="${i ? '' : 'you'}" style="width:${Math.max(1, p * 100)}%"></i></p>`).join('')}</div>`;
+  if (r.versus) return `<div class="clash"><p><span>${esc(r.versus[0][0])}</span><b>${esc(r.versus[0][1])}</b></p>${MARKS[3]}<p><span>${esc(r.versus[1][0])}</span><b>${esc(r.versus[1][1])}</b></p></div>`;
+  return '';
+}
 function flagCard(d, r, i) {
-  const open = ui.open[r.id] ?? i < 2;
+  const open = ui.open[r.id] ?? i < 1;
   return `<details class="flag l${r.level}" data-det="${r.id}" ${open ? 'open' : ''}><summary>${MARKS[r.level]}<span class="ft"><b>${esc(r.headline)}</b><small>${LEVELS[r.level]}: ${esc(lower(r.name))}</small></span></summary>
-    <div class="fbody"><ul class="ev">${r.evidence.map(x => `<li>${fill(d, x)}</li>`).join('')}</ul>
-    <p>${esc(r.why)}</p><p class="ask">${esc(r.ask)}</p>
+    <div class="fbody">${picture(r)}<p class="ask">${esc(r.ask)}</p>
     ${r.fixes.length ? `<div class="fixes">${r.fixes.map(f => `<div><button class="btn small" data-act="fix" data-arg="${r.id}/${f.id}">${esc(f.label)}</button><span>${esc(f.effect)}</span></div>`).join('')}</div>` : ''}
     <div class="aside">${r.go ? `<button class="btn small ghost" data-act="step" data-arg="${r.go === 'odds' ? 2 : 1}">${r.go === 'odds' ? 'Go back to the odds' : 'Go back to the options'}</button>` : ''}
-      <form data-form="aside" data-arg="${r.id}/${r.level}"><input type="text" aria-label="Why this doesn’t change your mind" placeholder="It doesn’t change my mind, because…" data-f="as-${r.id}" maxlength="200" required><button class="btn small ghost">Set aside</button></form></div></div></details>`;
+      <form data-form="aside" data-arg="${r.id}/${r.level}"><input type="text" aria-label="Why this doesn’t change your mind" placeholder="It doesn’t change my mind, because…" data-f="as-${r.id}" maxlength="200" required><button class="btn small ghost">Set aside</button></form></div>
+    <details class="whyflag" data-det="why-${r.id}" ${ui.open[`why-${r.id}`] ? 'open' : ''}><summary>Why?</summary><ul class="ev">${r.evidence.map(x => `<li>${fill(d, x)}</li>`).join('')}</ul><p>${esc(r.why)}</p></details></div></details>`;
 }
 function settledList(d, a) {
   const names = Object.fromEntries(CHECK_INFO.map(c => [c.id, c.name]));
@@ -337,23 +364,23 @@ function settledList(d, a) {
 }
 
 function changes(d, e, v, flips, know) {
-  const odds = flips.filter(f => f.kind === 'odds').slice(0, 4), vals = flips.filter(f => f.kind === 'value').slice(0, 3);
+  const odds = flips.filter(f => f.kind === 'odds').slice(0, 3), vals = flips.filter(f => f.kind === 'value').slice(0, 3);
   const bar = f => {
     const at = f.at * 100, now = f.now * 100, gap = Math.round(Math.abs(at - now));
     const other = f.below === f.from ? f.to : f.from; // who wins above the line
     return `<li><p><b>“${esc(f.label)}”</b> <span class="quiet">${esc(f.option)}</span></p>
       <div class="track" role="img" aria-label="Below ${pct(f.at)} ${esc(f.below)} wins, above it ${esc(other)} wins. You said ${pct(f.now)}.">
         <span class="${f.below === f.from ? 'mine' : 'theirs'}" style="width:${at}%"><em>${at > 18 ? esc(f.below) : ''}</em></span><span class="${f.below === f.from ? 'theirs' : 'mine'}" style="width:${100 - at}%"><em>${at < 82 ? esc(other) : ''}</em></span><i style="left:${now}%"></i></div>
-      <p class="hint">You said ${pct(f.now)}. At ${pct(f.at)}, “${esc(f.to)}” takes over${gap < 1 ? ', which is a hair away' : `, ${plural(gap, 'point')} away`}.</p></li>`;
+      <p class="hint">${gap < 1 ? 'A hair away' : `${plural(gap, 'point')} away`}</p></li>`;
   };
   const k = know[0], rules = otherRules(e), agree = rules.filter(r => r.picks.some(p => p.id === v.first.id)).length;
   const shares = Object.entries(v.shares).sort((x, y) => y[1] - x[1]);
   return `<section class="change"><h2>What would change the answer</h2>
     ${odds.length || vals.length ? '' : `<p class="lede">No single number can do it. “${esc(v.first.name)}” wins even if any one of your estimates is completely wrong.</p>`}
-    ${odds.length ? `<p class="hint">The pointer is what you said. If the true chance is on the other side of the line, a different option wins.</p><ul class="bars">${odds.map(bar).join('')}</ul>` : ''}
-    ${vals.length ? `<h3>Or if you’ve misjudged what something is worth</h3><ul class="plainlist">${vals.map(f => `<li>“${esc(f.label)}” (${esc(f.option)}) at ${b(d, sig(f.at))} instead of ${b(d, f.now)} puts “${esc(f.to)}” ahead.</li>`).join('')}</ul>` : ''}
+    ${odds.length ? `<p class="hint">The pointer is what you said. Cross the line and another option wins.</p><ul class="bars">${odds.map(bar).join('')}</ul>` : ''}
+    ${vals.length ? `<h3>Or if you’ve misjudged what something is worth</h3><ul class="plainlist">${vals.slice(0, 2).map(f => `<li>“${esc(f.label)}” (${esc(f.option)}) at ${b(d, sig(f.at))} instead of ${b(d, f.now)} puts “${esc(f.to)}” ahead.</li>`).join('')}</ul>` : ''}
     <h3>If every number is a bit wrong at once</h3>
-    <p>Your odds were shaken 4,000 times, harder where they were only a feeling. “${esc(v.first.name)}” still came out best in <b class="num">${pct(v.share)}</b> of them.</p>
+    <p>Shaken 4,000 times, “${esc(v.first.name)}” still wins <b class="num">${pct(v.share)}</b>.</p>
     <div class="shares" role="img" aria-label="${esc(shares.map(([id, s]) => `${optName(e, id)} best in ${pct(s)}`).join(', '))}">${shares.filter(([, s]) => s > 0.004).map(([id, s], i) => `<span class="s${i}" style="flex:${s}">${s > 0.12 ? `<em>${esc(optName(e, id))}</em>` : ''}</span>`).join('')}</div>
     <div class="two"><div><h3>What’s most worth finding out</h3>${k && k.worth > 1e-6 ? `<p>How “${esc(k.option)}” would turn out. If you could know that before choosing, it would be worth up to <b class="num">${val(d, k.worth, false)}</b>${d.unit === 'money' ? '. Never pay more than that to find out.' : ' on your scale.'}</p>` : '<p>Nothing. Whatever you learned about a single option, you would still choose the same one.</p>'}</div>
     <div><h3>Other ways to choose</h3><ul class="rules">${rules.map(r => `<li><b>${r.name}</b> <span>${r.picks.map(p => esc(p.name)).join(', ')}</span><small>${r.say}</small></li>`).join('')}</ul><p class="hint">${agree === 4 ? 'All four agree, which is a good sign.' : `${agree} of 4 pick “${esc(v.first.name)}”. Where they differ, the choice is about how much risk you want, not about the facts.`}</p></div></div></section>`;
@@ -364,7 +391,7 @@ function commitForm(d, e, a, v) {
   const c = ui.commit?.id === d.id ? ui.commit : (ui.commit = { id: d.id, pick: null, note: '', on: iso(Date.now() + 182 * DAY) });
   const pick = c.pick, off = pick && pick !== v.first.id, serious = a.open.filter(r => r.level >= 2).length;
   return `<section class="commit"><h2>Make the call</h2>
-    <p>Record it now, before you know how it turns out. Later you’ll be able to tell a good decision from a lucky one.</p>
+    <p>Record it before you know. Later you can tell good from lucky.</p>
     <p class="hint">What are you going to do?</p>${seg('pick', pick, e.options.map(o => [o.id, o.name]), 'Your choice')}
     ${pick ? `${field(off ? `Your numbers favour “${esc(v.first.name)}”. What do they miss?` : 'Your main reason, in one line', `<input type="text" data-in="cnote" data-f="cnote" value="${esc(c.note)}" maxlength="200">`)}
     <fieldset><legend>It’s a year from now and this went badly. What happened?</legend><p class="hint">Write up to three causes and how likely each one is. They go into your track record as forecasts.</p>
@@ -514,17 +541,19 @@ function warmup() {
 /* ---------- how it works ---------- */
 function how() {
   return `<h1 tabindex="-1">How it works</h1>
-  <p class="lede">There is no artificial intelligence in here. Every result comes from arithmetic and fixed rules, and the same answers always give the same audit.</p>
-  <section class="prose"><h2>It never asks if you’re biased</h2><p>Nobody can answer that. It asks for the same judgement twice, from different sides, and compares. You say 45% for the plan, then list the steps, and the steps multiply to 19%. Both came from you, and they can’t both be right.</p>
-  <h2>The marks</h2><ul class="clearlist">${[['Contradiction', 3, 'Two of your answers can’t both be true.'], ['Strong sign', 2, 'Your answers fit a known pattern well, or the correction would change the result.'], ['Worth a look', 1, 'It fits the pattern, but there are innocent explanations.'], ['Clear', 0, 'The check ran and found nothing.']].map(([n, m, t]) => `<li>${MARKS[m]}<span><b>${n}</b> ${t}</span></li>`).join('')}</ul>
-  <h2>The ${CHECK_INFO.length} checks</h2><dl class="checks">${CHECK_INFO.map(c => `<div><dt>${esc(c.name)}</dt><dd>${esc(c.about)}</dd></div>`).join('')}</dl>
-  <h2>The arithmetic</h2><p>An option’s average is each outcome’s chance times its value, added up. In the drawing that is the blue area minus the red area.</p>
+  <p class="lede">Arithmetic and fixed rules. No artificial intelligence anywhere.</p>
+  <div class="twins" aria-hidden="true"><p><span>You say the plan has</span><b>45%</b></p>${MARKS[3]}<p><span>Your own steps say</span><b>19%</b></p></div>
+  <section class="prose"><details class="fold"><summary>It never asks if you’re biased</summary><p>Nobody can answer that. It asks for the same judgement twice, from different sides, and compares. You say 45% for the plan, then list the steps, and the steps multiply to 19%. Both came from you, and they can’t both be right.</p></details>
+  <details class="fold"><summary>The marks</summary><ul class="clearlist">${[['Contradiction', 3, 'Two of your answers can’t both be true.'], ['Strong sign', 2, 'Your answers fit a known pattern well, or the correction would change the result.'], ['Worth a look', 1, 'It fits the pattern, but there are innocent explanations.'], ['Clear', 0, 'The check ran and found nothing.']].map(([n, m, t]) => `<li>${MARKS[m]}<span><b>${n}</b> ${t}</span></li>`).join('')}</ul></details>
+  <details class="fold"><summary>The ${CHECK_INFO.length} checks</summary><dl class="checks">${CHECK_INFO.map(c => `<div><dt>${esc(c.name)}</dt><dd>${esc(c.about)}</dd></div>`).join('')}</dl></details>
+  <details class="fold"><summary>The arithmetic</summary><p>An option’s average is each outcome’s chance times its value, added up. In the drawing that is the blue area minus the red area.</p>
   <p>A tipping point is found by moving one number, and sharing the difference among the other outcomes in proportion, until two options tie.</p>
   <p>To shake the numbers, every chance and value is redrawn 4,000 times. Odds you counted are treated as if ${SOURCES.counted.weight} past cases stood behind them, second-hand odds ${SOURCES.informed.weight}, and a feeling ${SOURCES.feel.weight}. Those three figures, and the cut-offs between marks, are judgement calls and don’t come from a study.</p>
-  <p>Your track record is boiled down to one number that stretches or shrinks your odds to fit what happened. It starts at “trust them as they are” and needs ${MIN_FORECASTS} settled odds before it says anything.</p>
-  <h2>The research behind it</h2><dl class="checks">${RESEARCH.map(r => `<div><dt>${esc(r.for)}</dt><dd>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.src)}</a></dd></div>`).join('')}</dl>
-  <h2>What it can’t do</h2><p>A flag means your answers fit a pattern. It doesn’t prove you’re biased, and people are often right for reasons they can’t put into a form. The audit is only as good as the options and outcomes you thought to list. Averages are a poor guide to a bet you can only make once and couldn’t recover from, so it warns you when that applies. For medical, legal or large financial choices, use it to prepare your questions for someone qualified.</p>
-  <h2>Your data</h2><p>Nothing is sent anywhere. Decisions are stored in this browser, and clearing its data deletes them, so save a backup from the Decisions page.</p></section>`;
+  <p>Your track record is boiled down to one number that stretches or shrinks your odds to fit what happened. It starts at “trust them as they are” and needs ${MIN_FORECASTS} settled odds before it says anything.</p></details>
+  <details class="fold"><summary>The research behind it</summary><dl class="checks">${RESEARCH.map(r => `<div><dt>${esc(r.for)}</dt><dd>${esc(r.text)} <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.src)}</a></dd></div>`).join('')}</dl></details>
+  <details class="fold"><summary>What it can’t do</summary><p>A flag means your answers fit a pattern. It doesn’t prove you’re biased, and people are often right for reasons they can’t put into a form. The audit is only as good as the options and outcomes you thought to list. Averages are a poor guide to a bet you can only make once and couldn’t recover from, so it warns you when that applies. For medical, legal or large financial choices, use it to prepare your questions for someone qualified.</p></details>
+  <details class="fold"><summary>Your data</summary><p>Nothing you type is sent anywhere. It’s stored in this browser, and clearing its data deletes it, so save a backup from the Decide page.</p></details>
+  </section>`;
 }
 
 /* ---------- drawing the page ---------- */
@@ -533,8 +562,11 @@ function render({ top = false } = {}) {
   const f = document.activeElement?.dataset?.f;
   document.documentElement.dataset.theme = dark() ? 'dark' : 'light';
   $('#top').innerHTML = topBar();
-  $('#main').innerHTML = { home, decision, record: trackRecord, warmup, how }[ui.view]();
-  $('#main').className = ui.view === 'home' && !state.decisions.length ? 'wide' : '';
+  $('#main').innerHTML = { home: lab, decide, decision, record: trackRecord, warmup, how }[ui.view]();
+  $('#main').className = ui.view === 'home' ? 'lab' : ui.view === 'decide' && !state.decisions.length ? 'wide' : '';
+  document.body.className = ui.view;
+  if (ui.view === 'home') mountLab();
+  window.Amogh?.refresh();
   if (top) { scrollTo(0, 0); $('#main h1')?.focus({ preventScroll: true }); }
   else if (f) document.querySelector(`[data-f="${CSS.escape(f)}"]`)?.focus({ preventScroll: true });
 }
@@ -682,7 +714,7 @@ document.addEventListener('change', async e => {
       const s = clean(raw), have = new Set([...state.decisions, ...state.forecasts].map(x => x.id));
       const nd = s.decisions.filter(d => !have.has(d.id)), nf = s.forecasts.filter(f => !have.has(f.id)), seen = new Set(state.quiz.map(q => q.q));
       state.decisions.push(...nd); state.forecasts.push(...nf); state.quiz.push(...s.quiz.filter(q => !seen.has(q.q)));
-      save(); render(); toast(`Added ${plural(nd.length, 'decision')} and ${plural(nf.length, 'forecast')} from the backup.`);
+      Object.assign(state.lab, s.lab); save(); render(); toast(`Added ${plural(nd.length, 'decision')} and ${plural(nf.length, 'forecast')} from the backup.`);
     } catch { toast('That file isn’t a Countercheck backup. Look for one named countercheck-backup.json.'); }
   }
 });
@@ -707,6 +739,7 @@ function download(name, type, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const ACT = {
+  room(id, el, e) { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
   go: v => go(v),
   theme() { state.theme = dark() ? 'light' : 'dark'; save(); render(); },
   new() { const d = blank(); state.decisions.push(d); save(); go('decision', { id: d.id, step: 1 }); },
@@ -814,7 +847,7 @@ function balance(o) {
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
-  ACT[el.dataset.act](el.dataset.arg, el);
+  ACT[el.dataset.act](el.dataset.arg, el, e);
 });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!state.theme) render(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!state.theme && ui.view !== 'home') render(); });
 render();

@@ -1,31 +1,45 @@
 # Countercheck
 
-Lay out a choice with its options and odds. Countercheck finds where your own answers disagree, shows which single number would change the result, and keeps score of whether you were right.
+Nine quick experiments you play on your own mind. Then bring a real choice and see where your own answers disagree.
 
-**Use it:** https://amogh-code.github.io/countercheck/
+**Play it:** https://amogh-code.github.io/countercheck/
+
+![Two hundred lives, all betting on the same coin](docs/shots/coin.png)
 
 Built by Amogh Sai Krishnan. Part of [All my cool projects](https://amogh-code.github.io/).
 
-## What makes it different
+## The experiments
 
-It never asks whether you are biased. It asks for the same judgement in different ways and compares the answers. You give a plan a 45% chance, then list the steps it depends on, and they multiply to 19%. Both numbers are yours, and they can't both be right.
+| Room | What happens |
+| --- | --- |
+| Try to be random | The page guesses your next key |
+| This coin lands heads 6 times in 10 | You see 200 other lives that bet like you |
+| Crack my rule | You find out whether your tests could ever have failed |
+| One door hides a prize | Swap or stay, 300 times, with up to 20 doors |
+| You tested positive | A crowd of 1,000 sorts itself |
+| Seven steps, each works 9 times in 10 | 100 plans fall through seven gates |
+| Tails, you lose ₹1,000 | A balance finds what a loss weighs for you |
+| ₹1,000 today, or more in a month | The same month gets two prices |
+| Find water | You choose when to stop drilling |
 
-- **19 checks**, each a fixed rule: planning fallacy, conjunction error, sunk cost, status quo bias, loss aversion, overconfidence and others.
-- **Tipping points** for every chance and value.
-- **A shake test** that redraws all your numbers 4,000 times, harder where they were only a feeling.
-- **A track record** that fixes how well a decision was made before you know how it turned out, and learns how far your odds can be trusted.
+## The decision auditor
 
-There is no language model and no server. The page makes no network requests, and everything you type stays in your browser.
+It never asks whether you are biased. It asks for the same judgement in different ways and compares the answers: 19 fixed checks, exact tipping points, and a shake test that redraws your numbers 4,000 times.
+
+There is no language model and no server. Nothing you type is sent anywhere. The only thing the page fetches is one font from the home site.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
+| `src/lab.js` | The rules behind the nine experiments |
+| `src/rooms.js` | The nine rooms: what you see and touch |
 | `src/engine.js` | Averages, tipping points, the shake test, value of finding out |
 | `src/checks.js` | The questions, the 19 checks, the verdict and the next step |
 | `src/calibration.js` | Track record and personal correction |
 | `src/data.js` | Published base rates, sources, examples, warm-up questions |
 | `src/app.js`, `src/style.css` | The interface |
+| `src/signature.js` | The dot, credit and home link shared by all the projects |
 | `build.js` | Folds it all into `docs/index.html` |
 
 ## Work on it

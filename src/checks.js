@@ -55,6 +55,7 @@ const CHECKS = [
       }
       if (gap < 0) {
         return flag(1, `You rate your chances below the record of people like you`, {
+          pair: [['You', claim.p], ['Others', out]],
           evidence: [`You gave ${list(claim.labels)} ${pct(claim.p)}.`, `You think ${said} in 100 similar people got there.`],
           why: 'Being unusually cautious can cost as much as being unusually hopeful. You need a specific reason to expect worse than the record.',
           ask: 'What makes your case harder than theirs?',
@@ -65,6 +66,7 @@ const CHECKS = [
       if (flips(d, next)) level = 2;
       if (how === 'guess') level = 1;
       return flag(level, `You expect to beat the record of people like you`, {
+        pair: [['You', claim.p], ['Others', out]],
         evidence: [
           `You gave ${list(claim.labels)} ${pct(claim.p)}.`,
           `You think ${said} in 100 similar people got there${how === 'guess' ? ', though that is a guess' : ''}.`,
@@ -93,6 +95,7 @@ const CHECKS = [
       const evidence = [`You gave ${list(claim.labels)} ${pct(claim.p)}.`, `The ${steps.length} things that must all go right come to ${chain} = ${pct(all)} if they are unrelated.`];
       if (claim.p > weakest + 0.02) {
         return flag(3, 'The whole plan is rated safer than its weakest step', {
+          pair: [['Whole plan', claim.p], ['Weakest step', weakest], ['All steps', all]],
           evidence: [...evidence, `The weakest step alone is ${pct(weakest)}, so the whole cannot be above that.`],
           why: 'If every step is needed, the chance of all of them can never be higher than the chance of the least likely one. One of these numbers has to change.',
           ask: 'Is the weakest step really needed, or is there a way around it?', fixes,
@@ -100,6 +103,7 @@ const CHECKS = [
       }
       if (claim.p > all + 0.1) {
         return flag(flips(d, next) ? 2 : 1, 'Your steps multiply to less than your total', {
+          pair: [['Whole plan', claim.p], ['All steps', all]],
           evidence,
           why: 'Your total can still be right if the steps rise and fall together, so that success at one makes the next more likely. If they are separate hurdles, the lower number is the honest one.',
           ask: 'If the first step works, does that make the others much easier?', fixes,
@@ -120,6 +124,7 @@ const CHECKS = [
       if (fresh === 'yes') return clear(`You would pick ${lean.name} even starting from zero.`);
       const evidence = [`You lean towards ${lean.name}.`, `You have already put ${put === 'lot' ? 'a lot' : 'something'} into it.`, fresh === 'no' ? 'Starting from zero today, you would not choose it.' : 'Starting from zero today, you are not sure you would choose it.'];
       return flag(fresh === 'no' ? 3 : 1, fresh === 'no' ? 'You are choosing something you would not choose' : 'What you have already spent may be steering this', {
+        versus: [['Now', lean.name], ['From zero', fresh === 'no' ? 'not this' : 'not sure']],
         evidence,
         why: 'What you spent is spent whichever way you go. The only difference between the options is what happens from here.',
         ask: rival ? `If someone handed you both today, untouched, why would ${lean.name} beat ${rival.name}?` : 'What does it offer from today onwards?',
@@ -138,6 +143,7 @@ const CHECKS = [
       if (!swap) return null;
       if (swap === 'yes') return clear(`You would move from ${other.name} to ${usual.name}, so it is not just habit.`);
       return flag(swap === 'no' && lean ? 2 : 1, `${usual.name} may be winning because it is already yours`, {
+        versus: [['You keep', usual.name], ['If you had the other', other.name]],
         evidence: [lean ? `You lean towards ${usual.name}, which is how things are now.` : `${usual.name} is how things are now.`, swap === 'no' ? `If you already had ${other.name}, you would not give it up for ${usual.name}.` : `If you already had ${other.name}, you are not sure you would switch back.`],
         why: 'If you would not swap in either direction, it is the position you like, not the option. The cost and hassle of moving can be a fair reason to stay. Put a number on that cost and see if it is big enough.',
         ask: `What exactly would moving to ${other.name} cost, and does it last?`,
@@ -206,6 +212,7 @@ const CHECKS = [
       if (!L || w.k === Infinity) return null; // covered by "Lean against the numbers"
       const k = Math.round(w.k * 10) / 10;
       return flag(k > 2.1 ? 2 : 1, k > 2.1 ? 'Your lean needs losses to count for more than most people’s do' : 'Fear of losing explains the gap between your lean and your numbers', {
+        versus: [['Your gut', lean.name], ['Your numbers', best.name]],
         evidence: [`${best.name} is ahead on average, {v:${best.ev}} to {v:${L.ev}}.`, `${lean.name} only wins if a loss counts at least ${k} times as much as an equal gain.`, 'Across 150 studies the average is close to 2.'],
         why: d.unit === 'money'
           ? 'Playing safe is sensible when a loss would really hurt your life. It is expensive when the loss is one you could absorb.'
@@ -226,6 +233,7 @@ const CHECKS = [
       if (!L) return null;
       const share = robustness(d)[lean.id];
       return flag(share < 0.15 ? 2 : 1, 'Your gut and your numbers disagree', {
+        versus: [['Your gut', lean.name], ['Your numbers', best.name]],
         evidence: [`You leaned towards ${lean.name} before you did any numbers.`, `Your numbers put ${best.name} ahead, {v:${best.ev}} to {v:${L.ev}}.`, `Caution doesn’t explain it, because ${lean.name} isn’t the safer choice.`],
         why: 'Either something you care about is missing from the list of outcomes, or you want this for a reason you would rather not weigh. Both are worth saying out loud.',
         ask: `What does ${lean.name} give you that none of its outcomes mention?`,
@@ -241,6 +249,7 @@ const CHECKS = [
       const share = robustness(d)[lean.id] ?? 0, gap = d.sure / 100 - share;
       if (gap < 0.15) return clear(`You said ${d.sure}% sure, and your numbers can carry that.`);
       return flag(gap > 0.3 ? 2 : 1, 'You are surer than your numbers are', {
+        pair: [['How sure you feel', d.sure / 100], ['What your odds support', share]],
         evidence: [`You said you were ${d.sure}% sure of ${lean.name}.`, `Allowing for how rough your odds are, it comes out best ${pct(share)} of the time.`],
         why: 'The feeling of being sure comes from how neat the story is. How often you would be right depends on how good the evidence is.',
         ask: 'What would you check first if you were only half as sure?',
@@ -294,6 +303,7 @@ const CHECKS = [
       if (!f || !lean) return null;
       if (f === lean.id) return clear('You would tell a friend to do the same thing.');
       return flag(2, 'You would tell a friend to do something else', {
+        versus: [['You', lean.name], ['Your friend', optName(d, f)]],
         evidence: [`You lean towards ${lean.name}.`, `You would tell a friend in your place to choose ${optName(d, f)}.`],
         why: 'The facts are the same for both of you. What differs is the fear, pride or obligation that only you feel.',
         ask: 'What do you know about yourself that makes your friend’s answer wrong for you?',
@@ -308,6 +318,7 @@ const CHECKS = [
       if (!lean || !soon || !later) return null;
       if (soon !== lean.id || later === lean.id || later === 'same') return clear('You are not trading the long run for a quick reward.');
       return flag(winner(d).id === lean.id ? 1 : 2, 'You lean towards the one that feels good first', {
+        versus: [['In a month', lean.name], ['In five years', optName(d, later)]],
         evidence: [`${lean.name} feels best in the next month.`, `You think ${optName(d, later)} looks best in five years.`],
         why: 'The near reward is vivid and the far one is not. That says nothing about their size.',
         ask: 'If both rewards arrived on the same day, which would you take?',
@@ -387,6 +398,7 @@ const CHECKS = [
       const flipped = flips(d, next);
       if (Math.abs(fixed - claim.p) < 0.03) return clear('Your past record would barely move these odds.');
       return flag(flipped && from === 'forecasts' ? 2 : 1, a < 1 ? 'Your past odds have been too extreme' : 'Your past odds have been too timid', {
+        pair: [['You say', claim.p], ['Your record says', fixed]],
         evidence: [`Based on ${n} ${src}.`, `When you say ${pct(claim.p)}, your record suggests about ${pct(fixed)}.`],
         why: from === 'forecasts' ? 'This is the best evidence there is about your odds, because it comes from you.' : 'General-knowledge questions are only a rough guide to how you judge your own life. Treat this as a hint.',
         ask: 'Is this a subject you know better than the ones you got wrong?',

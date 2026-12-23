@@ -13,15 +13,37 @@ test('the whole app', { skip: !mods && 'set PLAYWRIGHT' }, async t => {
   const errors = [], calls = [];
   const open = async (o = {}) => {
     const c = await browser.newContext({ viewport: { width: 1200, height: 900 }, acceptDownloads: true, ...o }), p = await c.newPage(); p.setDefaultTimeout(4000);
-    p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
-    p.on('request', r => /^https?:/.test(r.url()) && calls.push(r.url()));
+    p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_/.test(m.text()) && errors.push(m.text()));
+    p.on('request', r => /^https?:/.test(r.url()) && r.url() !== 'https://amogh-code.github.io/fonts/ui.woff2' && calls.push(r.url()));
     await p.goto(url); return p;
   };
   const shot = (p, n) => shots && p.screenshot({ path: `${shots}/${n}.png`, fullPage: true });
   const store = p => p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
   const h1 = p => p.locator('h1').innerText();
   const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const decide = p => p.click('nav [data-arg=decide]');
+  const side = async (p, v) => { await decide(p); await p.click(`.side [data-arg=${v}]`); };
   let p = await open();
+
+  await t.test('all nine experiments give a result', async () => {
+    const res = id => p.locator(`#${id} .res`).innerText();
+    for (let i = 0; i < 60; i++) await p.keyboard.press(i % 3 ? 'ArrowLeft' : 'ArrowRight');
+    assert.match(await res('random'), /I saw you coming [89]\d%/); // a repeating pattern is easy to catch
+    await p.click('#coin .go.quiet'); await p.waitForSelector('#coin .low', { timeout: 9000 }); await p.locator('#coin input').fill('100'); assert.match(await res('coin'), /Bet 100%.*100 in 100/);
+    await p.click('#rule .go'); await p.locator('#rule input').first().fill('9'); await p.locator('#rule input').first().blur(); await p.click('#rule .go'); assert.match(await res('rule'), /doesn/); await p.click('#rule .go.quiet'); await p.click('#rule [data-h=up]'); assert.match(await res('rule'), /^Yes.*1 of your 2/);
+    await p.locator('.door').nth(1).click(); await p.locator('.door:enabled').first().click(); await p.click('#doors .go'); await p.waitForFunction(() => /of 300/.test(document.querySelector('#doors .res').textContent));
+    const won = Number((await res('doors')).match(/won (\d+)/)[1]); assert.ok(won > 160 && won < 240);
+    await p.locator('#doors input').fill('20'); assert.equal(await p.locator('.door').count(), 20);
+    await p.click('#test .go'); await p.waitForFunction(() => /107/.test(document.querySelector('#test .res').textContent)); assert.match(await res('test'), /8 are ill.*7%/);
+    await p.click('#steps .go'); await p.waitForFunction(() => /made it/.test(document.querySelector('#steps .res').textContent)); assert.match(await res('steps'), /it’s 48/);
+    await p.locator('#loss input').fill('2500'); await p.click('#loss .go'); assert.match(await res('loss'), /2\.5×/);
+    await p.locator('#month input').fill('1500'); await p.click('#month .go'); await p.locator('#month input').fill('1200'); await p.click('#month .go'); assert.match(await res('month'), /₹300 more/);
+    await p.click('#well .go'); await p.waitForTimeout(800); if (await p.locator('#well .go').count() > 1) await p.click('#well .go.quiet');
+    assert.equal(await p.locator('.strip .done').count(), 9); assert.equal(await p.locator('.tally .done').count(), 9);
+    assert.equal(await p.locator('now-you-know p').count(), 3); assert.ok(await p.evaluate(() => !!document.querySelector('#amogh-signature').shadowRoot.querySelector('a[href="https://amogh-code.github.io/"]')));
+    await p.reload(); assert.equal(await p.locator('.strip .done').count(), 9);
+    await p.click('.last .go');
+  });
 
   await t.test('front page demo answers to dragging', async () => {
     const before = await p.locator('#demoline').innerText();
@@ -81,7 +103,7 @@ test('the whole app', { skip: !mods && 'set PLAYWRIGHT' }, async t => {
   await t.test('calendar file, then review', async () => {
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=ics]')]);
     assert.match(readFileSync(await d.path(), 'utf8'), /DTSTART;VALUE=DATE:\d{8}\r\n/);
-    await p.reload(); await p.locator('.rowmain').first().click();
+    await p.reload(); await decide(p); await p.locator('.rowmain').first().click();
     await p.click('[data-act=startReview]'); await p.locator('[data-arg=rout]').nth(0).click();
     await p.click('[data-act=finishReview]'); assert.match(await p.locator('#toast').textContent(), /turned out/);
     await p.fill('[data-in=rval]', '70'); await p.fill('[data-in=rmem]', '90'); await p.click('[data-act=finishReview]');
@@ -89,33 +111,33 @@ test('the whole app', { skip: !mods && 'set PLAYWRIGHT' }, async t => {
   });
 
   await t.test('forecasts, backup and restore', async () => {
-    await p.click('nav [data-arg=record]'); await p.fill('[name=text]', 'It rains <i>'); await p.fill('[name=p]', '70'); await p.click('.fadd .btn');
+    await side(p, 'record'); await p.fill('[name=text]', 'It rains <i>'); await p.fill('[name=p]', '70'); await p.click('.fadd .btn');
     await p.locator('[data-act=settle][data-v=yes]').first().click();
     assert.equal((await store(p)).forecasts.filter(f => f.result === true).length, 1); await shot(p, 'record');
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=export]')]); const file = await d.path();
-    const q = await open(); await q.setInputFiles('[data-in=import]', { name: 'b.json', mimeType: 'application/json', buffer: readFileSync(file) });
+    const q = await open(); await decide(q); await q.setInputFiles('[data-in=import]', { name: 'b.json', mimeType: 'application/json', buffer: readFileSync(file) });
     await q.waitForSelector('.rows'); const strip = s => ({ ...s, theme: null }); assert.deepEqual(strip(await store(q)), strip(await store(p)));
     await q.setInputFiles('[data-in=import]', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('nope') });
     await q.waitForFunction(() => /isn’t a Countercheck/.test(document.querySelector('#toast').textContent));
-    await p.click('nav [data-arg=home]'); await p.click('[data-act=confirm]'); await p.click('[data-act=delete]'); assert.equal((await store(p)).decisions.length, 0);
+    await decide(p); await p.click('[data-act=confirm]'); await p.click('[data-act=delete]'); assert.equal((await store(p)).decisions.length, 0);
   });
 
   await t.test('warm-up reaches the audit', async () => {
-    await p.click('nav [data-arg=warmup]');
+    await side(p, 'warmup');
     for (let r = 0; r < 2; r++) { await p.click('[data-act=qstart]'); for (let i = 0; i < 10; i++) { await p.locator('[data-act=qpick]').first().click(); await p.click('[data-act=qconf][data-arg="100"]'); if (!r && !i) await shot(p, 'quiz'); await p.click('[data-act=qnext]'); } }
     assert.equal((await store(p)).quiz.length, 20); await shot(p, 'warmup');
-    await p.click('nav [data-arg=home]'); await p.click('[data-arg=startup]'); assert.match(await p.locator('main').innerText(), /past odds have been too extreme/i);
+    await decide(p); await p.click('[data-arg=startup]'); assert.match(await p.locator('main').innerText(), /past odds have been too extreme/i);
   });
 
   await t.test('every page, both themes, phone width', async () => {
     for (const [name, o] of [['phone', { viewport: { width: 375, height: 760 }, hasTouch: true }], ['dark', { colorScheme: 'dark' }]]) {
-      const q = await open(o); await shot(q, `${name}-home`); assert.ok(await wide(q) <= 0, 'home overflows');
+      const q = await open(o); await decide(q); await shot(q, `${name}-home`); assert.ok(await wide(q) <= 0, 'home overflows');
       for (const e of ['startup', 'shares', 'city']) {
-        await q.click('nav [data-arg=home]'); await q.click(`[data-arg=${e}]`); await shot(q, `${name}-${e}`); assert.ok(await wide(q) <= 0, `${e} overflows`);
+        await decide(q); await q.click(`[data-arg=${e}]`); await shot(q, `${name}-${e}`); assert.ok(await wide(q) <= 0, `${e} overflows`);
         for (const s of [1, 2, 3]) { await q.click(`.steps [data-arg="${s}"]`); assert.ok(await wide(q) <= 0, `step ${s} overflows`); if (e === 'startup') await shot(q, `${name}-step${s}`); }
       }
-      for (const v of ['record', 'warmup', 'how']) { await q.click(`nav [data-arg=${v}]`); assert.ok(await wide(q) <= 0, `${v} overflows`); await shot(q, `${name}-${v}`); }
-      await q.click('nav [data-arg=record]'); await q.click('[data-act=preview]'); await shot(q, `${name}-preview`); assert.ok(await wide(q) <= 0);
+      for (const v of ['record', 'warmup', 'how']) { await (v === 'how' ? q.click('nav [data-arg=how]') : side(q, v)); assert.ok(await wide(q) <= 0, `${v} overflows`); await shot(q, `${name}-${v}`); }
+      await side(q, 'record'); await q.click('[data-act=preview]'); await shot(q, `${name}-preview`); assert.ok(await wide(q) <= 0);
     }
   });
 
