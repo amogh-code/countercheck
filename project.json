@@ -1,0 +1,107 @@
+{
+  "title": "Countercheck",
+  "words": "Decision auditor",
+  "what": [
+    "Lay out a choice with its options and odds. Countercheck finds where your own answers disagree, shows which single number would change the result, and keeps score of whether you were right.",
+    "It never asks if you are biased, because nobody can answer that. It asks for the same judgement in different ways and compares. If you give a plan a 45% chance and the steps it needs multiply to 19%, one of your own numbers has to change."
+  ],
+  "use": [
+    "Name the decision and your options, and say which way you lean before doing any numbers.",
+    "For each option, list what could happen. Type the chances and values, or drag the blocks: width is chance, height is value.",
+    "Answer the cross-check questions. You are not told what each one tests until the audit.",
+    "Read the audit. Accept a correction, or set a flag aside with a reason, and see what would change the answer.",
+    "Record your decision and a review date. When you come back, it separates a good decision from a lucky one."
+  ],
+  "built": [
+    "Everything is arithmetic and fixed rules. There are 19 checks, and each compares two things you said, or one thing you said with what your numbers imply.",
+    "Tipping points are solved exactly: one number moves, the other chances share the difference, and the point where two options tie is worked out directly. The tests plug more than 1,000 of them back in to confirm the tie.",
+    "To show how fragile a result is, every chance and value is redrawn 4,000 times. Odds you counted move a little, and odds you only felt move a lot. How much is a judgement call, and the page says so.",
+    "The quality of a decision is locked on the day you make it, before the result is known, so a lucky win cannot be scored as skill.",
+    "The whole app is one file that makes no network requests. Your decisions stay in your browser."
+  ],
+  "stack": [
+    {
+      "name": "JavaScript",
+      "why": "the engine, the rules and the interface, with no framework or libraries"
+    },
+    {
+      "name": "HTML and CSS",
+      "why": "draws the draggable odds blocks without a chart library"
+    },
+    {
+      "name": "Local storage",
+      "why": "keeps your decisions on your own device"
+    },
+    {
+      "name": "Node.js",
+      "why": "builds the single page and runs the tests"
+    },
+    {
+      "name": "Playwright",
+      "why": "clicks through the whole app in a real browser as a test"
+    },
+    {
+      "name": "GitHub Pages",
+      "why": "hosts the page"
+    }
+  ],
+  "research": [
+    {
+      "text": "Loss aversion: Pooling 607 estimates from 150 articles, a loss weighs about 1.96 times as much as an equal gain. That is why the check treats 2 as ordinary and asks questions above it.",
+      "source": "Brown, Imai, Vieider and Camerer, 2024",
+      "url": "https://www.aeaweb.org/doi/10.1257/jel.20221698"
+    },
+    {
+      "text": "Planning fallacy: Students expected to finish their thesis in 34 days and took 56. Only about 30% met their own date. This is why you are asked about other people as well as yourself.",
+      "source": "Buehler, Griffin and Ross, 1994",
+      "url": "https://en.wikipedia.org/wiki/Planning_fallacy"
+    },
+    {
+      "text": "Status quo bias: Two preregistered experiments found it in three of four scenarios. The effect is real but not universal, so staying put is only flagged when your own swap answer supports it.",
+      "source": "Xiao and colleagues, 2021",
+      "url": "https://doi.org/10.15626/mp.2020.2470"
+    },
+    {
+      "text": "Cautious about change: People who let a coin settle a big life choice were happier six months later if the coin told them to make the change.",
+      "source": "Levitt, 2021",
+      "url": "https://www.nber.org/papers/w22487"
+    },
+    {
+      "text": "Sunk cost: A 2023 replication with 821 people found the effect for both money and time, with the money effect smaller than first reported.",
+      "source": "Petrov and colleagues, 2023",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12372683/"
+    },
+    {
+      "text": "Affect heuristic: The finding that people rate liked things as both more useful and less risky was replicated. It can depend on mood, so it only ever counts as “worth a look” here.",
+      "source": "Efendić and colleagues, 2021",
+      "url": "https://cris.maastrichtuniversity.nl/en/publications/risky-therefore-not-beneficial-replication-and-extension-of-finuc/"
+    },
+    {
+      "text": "Overconfidence: When people give a range they are “X% sure” of, the truth lands inside it far less often than X%.",
+      "source": "Soll and Klayman, 2004",
+      "url": "https://scholars.duke.edu/publication/799402"
+    },
+    {
+      "text": "Advising a friend: Across three experiments with 693 people, participants reasoned more wisely about other people’s problems than about their own.",
+      "source": "Grossmann and Kross, 2014",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/24916084/"
+    },
+    {
+      "text": "Outcome bias: With 692 people, identical decisions were rated better when they happened to turn out well. That is why the quality of your decision is fixed before you know the result.",
+      "source": "Replication of Baron and Hershey, 2023",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12372742/"
+    },
+    {
+      "text": "Premortem: Imagining that something has already failed produced about 30% more reasons in a 1989 study. It counted reasons and did not test whether they were correct, and later evidence is thin.",
+      "source": "Review of the premortem evidence, Jason Collins",
+      "url": "https://corporate.jcx.au/premortem"
+    }
+  ],
+  "limits": [
+    "A flag means your answers fit a pattern. It does not prove you are biased.",
+    "The cut-offs between a mild flag and a serious one are judgement calls and do not come from a study.",
+    "It can only audit the options and outcomes you think to list.",
+    "Decisions are stored in one browser and do not sync. Save a backup file to move them.",
+    "It has been tested in Chrome, including at phone size, but not on a real phone or in Safari."
+  ]
+}
