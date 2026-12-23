@@ -40,7 +40,7 @@ There is no language model and no server. Nothing you type is sent anywhere. The
 | `src/data.js` | Published base rates, sources, examples, warm-up questions |
 | `src/app.js`, `src/style.css` | The interface |
 | `src/signature.js` | The dot, credit and home link shared by all the projects |
-| `build.js` | Folds it all into `docs/index.html` |
+| `build.js` | Folds it all into `docs/play.html` |
 
 ## Work on it
 
@@ -51,3 +51,7 @@ There is no language model and no server. Nothing you type is sent anywhere. The
 Without `PLAYWRIGHT`, the browser test is skipped. GitHub Pages serves `docs/`, so build before you push.
 
 The fonts are Besley and Atkinson Hyperlegible Next, under the SIL Open Font License (see `src/fonts/`).
+
+## The start page
+
+`index.html` is the start page: what this is, how to use it, then Start. The project itself is `play.html` beside it. The start page is written by [`start/make.mjs`](https://github.com/amogh-code/amogh-code.github.io/tree/main/start) in the home page repo, so change it there. Links with a `?` or `#` skip straight to `play.html`.

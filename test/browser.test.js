@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 const mods = process.env.PLAYWRIGHT;
 const { chromium } = mods ? createRequire(`${mods}/`)('playwright') : {};
-const url = new URL('../docs/index.html', import.meta.url).href, shots = process.env.SHOTS;
+const url = new URL('../docs/play.html', import.meta.url).href, shots = process.env.SHOTS;
 const KEY = 'countercheck.v1';
 
 test('the whole app', { skip: !mods && 'set PLAYWRIGHT' }, async t => {
